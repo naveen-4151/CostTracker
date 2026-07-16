@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign in · DailyCost</title>
+  <link rel="stylesheet" href="styles.css" />
+  <meta name="theme-color" content="#1f3a5f" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="DailyCost" />
+</head>
+<body>
+  <div class="auth-wrap">
+    <!-- Decorative panel (hidden on mobile) -->
+    <aside class="auth-aside">
+      <span class="brand">
+        <span class="brand-mark">₹</span>
+        <span class="brand-name">DailyCost<small>Est. Money Manager</small></span>
+      </span>
+
+      <div class="aside-pitch">
+        <h2>Every rupee, accounted for.</h2>
+        <hr class="aside-rule" />
+        <p>Track your income, expenses and balance with the clarity of a well-kept ledger.</p>
+      </div>
+
+      <div class="aside-foot">© 2026 DailyCost · Personal Money Management</div>
+    </aside>
+
+    <!-- Form panel -->
+    <main class="auth-main">
+      <div class="auth-card">
+        <span class="brand">
+          <span class="brand-mark">₹</span>
+          <span class="brand-name">DailyCost<small>Money Manager</small></span>
+        </span>
+
+        <div class="auth-head">
+          <h1 id="formTitle">Welcome back</h1>
+          <p id="formSubtitle">Sign in to continue to your ledger.</p>
+        </div>
+
+        <div class="tabs">
+          <button type="button" class="tab active" data-mode="login">Log in</button>
+          <button type="button" class="tab" data-mode="register">Register</button>
+        </div>
+
+        <div class="banner" id="banner" hidden></div>
+
+        <form class="form" id="authForm" novalidate>
+          <div class="field hidden" id="nameField">
+            <label for="name">Full name</label>
+            <input type="text" id="name" placeholder="Your name" autocomplete="name" />
+          </div>
+
+          <div class="field">
+            <label for="email">Email address</label>
+            <input type="email" id="email" placeholder="you@example.com" autocomplete="email" required />
+          </div>
+
+          <div class="field">
+            <label for="password">Password</label>
+            <input type="password" id="password" placeholder="At least 6 characters" autocomplete="current-password" minlength="6" required />
+          </div>
+
+          <div class="form-row" id="loginExtras">
+            <label><input type="checkbox" id="remember" /> Remember me</label>
+            <a href="#">Forgot password?</a>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block" id="submitBtn">Log in</button>
+        </form>
+
+        <div class="auth-alt" id="altPrompt">
+          New to DailyCost? <a href="#" data-mode="register">Create an account</a>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    const form = document.getElementById("authForm");
+    const nameField = document.getElementById("nameField");
+    const loginExtras = document.getElementById("loginExtras");
+    const submitBtn = document.getElementById("submitBtn");
+    const title = document.getElementById("formTitle");
+    const subtitle = document.getElementById("formSubtitle");
+    const altPrompt = document.getElementById("altPrompt");
+    const banner = document.getElementById("banner");
+    const tabs = document.querySelectorAll(".tab");
+    let mode = "login";
+
+    function showBanner(text, kind) {
+      banner.textContent = text;
+      banner.className = "banner " + (kind || "info");
+      banner.hidden = false;
+    }
+    function clearBanner() { banner.hidden = true; }
+
+    function setMode(next, keepBanner) {
+      mode = next;
+      const isRegister = next === "register";
+      tabs.forEach((t) => t.classList.toggle("active", t.dataset.mode === next));
+      nameField.classList.toggle("hidden", !isRegister);
+      loginExtras.style.display = isRegister ? "none" : "flex";
+      title.textContent = isRegister ? "Create your account" : "Welcome back";
+      subtitle.textContent = isRegister
+        ? "Start keeping your ledger in minutes."
+        : "Sign in to continue to your ledger.";
+      submitBtn.textContent = isRegister ? "Create account" : "Log in";
+      altPrompt.innerHTML = isRegister
+        ? 'Already registered? <a href="#" data-mode="login">Log in</a>'
+        : 'New to DailyCost? <a href="#" data-mode="register">Create an account</a>';
+      document.getElementById("name").required = isRegister;
+      if (!keepBanner) clearBanner();
+    }
+
+    document.addEventListener("click", (e) => {
+      const el = e.target.closest("[data-mode]");
+      if (el && el.dataset.mode) {
+        e.preventDefault();
+        setMode(el.dataset.mode);
+      }
+    });
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      clearBanner();
+      if (!form.checkValidity()) { form.reportValidity(); return; }
+
+      const name = document.getElementById("name").value;
+      const email = document.getElementById("email").value;
+      const password = document.getElementById("password").value;
+
+      try {
+        if (mode === "register") {
+          DC.register(name, email, password);
+          // Registered — send them to the LOGIN screen to sign in.
+          form.reset();
+          setMode("login", true);
+          document.getElementById("email").value = email.trim();
+          showBanner("Account created. Please log in to continue.", "success");
+        } else {
+          DC.login(email, password);
+          // Logged in — go to the real home page.
+          window.location.href = "home.html";
+        }
+      } catch (err) {
+        showBanner(err.message, "error");
+      }
+    });
+
+    // If already logged in, skip straight to home.
+    if (DC.current()) window.location.href = "home.html";
+  </script>
+</body>
+</html>

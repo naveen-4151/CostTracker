@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>History · DailyCost</title>
+  <link rel="stylesheet" href="styles.css" />
+  <meta name="theme-color" content="#1f3a5f" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="DailyCost" />
+</head>
+<body>
+  <header id="app-header"></header>
+
+  <main class="page">
+    <div class="page-head">
+      <div>
+        <h1>Transaction History</h1>
+        <p class="sub">Each bucket with its own expenses. Edit or delete anything.</p>
+      </div>
+      <div class="head-actions">
+        <select id="month" class="filter-select"></select>
+        <select id="category" class="filter-select"></select>
+      </div>
+    </div>
+
+    <div id="buckets"></div>
+    <div class="empty panel" id="empty" hidden>No transactions yet. Add money on the dashboard to begin.</div>
+  </main>
+
+  <footer class="footer">© 2026 DailyCost · A well-kept ledger for everyday money.</footer>
+
+  <script src="app.js"></script>
+  <script>
+    const user = Layout.mount("history.html");
+    const $ = (id) => document.getElementById(id);
+
+    function render() {
+      populateMonthSelect($("month"), user.email, $("month").value);
+      populateCategorySelect($("category"), user.email, $("category").value);
+      const cat = $("category").value;
+      const month = $("month").value;
+      const all = DC.buckets(user.email);
+      const wrap = $("buckets");
+      wrap.innerHTML = "";
+
+      let shown = 0;
+      all.forEach((b) => {
+        const st = DC.bucketStats(b);
+
+        // month filter — keep expenses in the month; keep the bucket if it
+        // was created in the month or still has matching expenses.
+        const bucketInMonth = !month || monthKey(b.at) === month;
+        let expenses = month ? b.expenses.filter((e) => monthKey(e.at) === month) : b.expenses;
+        if (month && !bucketInMonth && expenses.length === 0) return;
+
+        // category filter (narrows the already month-filtered expenses)
+        const bucketMatches = !cat || b.category === cat;
+        const expMatch = expenses.filter((e) => e.category === cat);
+        if (cat && !bucketMatches && expMatch.length === 0) return;
+        expenses = (cat && !bucketMatches) ? expMatch : expenses;
+        shown++;
+
+        const rows = expenses.length
+          ? [...expenses].sort((a, c) => c.at.localeCompare(a.at)).map((e) => `
+              <li>
+                <span class="tx-badge out">↓</span>
+                <div class="tx-main">
+                  <div class="tx-title">${escapeHtml(e.category)}</div>
+                  <div class="tx-meta">${fmtDateTime(e.at)}${e.note ? " · " + escapeHtml(e.note) : ""}</div>
+                </div>
+                <div class="tx-amt out">${signed("expense", e.amount)}</div>
+                <div class="row-actions">
+                  <button class="icon-btn" data-edit-exp="${b.id}|${e.id}" title="Edit expense" aria-label="Edit expense">✎</button>
+                  <button class="icon-btn danger" data-del-exp="${b.id}|${e.id}" title="Delete expense" aria-label="Delete expense">🗑</button>
+                </div>
+              </li>`).join("")
+          : '<li class="tx-none">No expenses from this bucket yet.</li>';
+
+        const el = document.createElement("section");
+        el.className = "panel bucket-hist";
+        el.innerHTML = `
+          <div class="panel-head bucket-hist-head">
+            <div>
+              <h2>${escapeHtml(b.category)}</h2>
+              <div class="tx-meta">${fmtDate(b.at)}${b.note ? " · " + escapeHtml(b.note) : ""}</div>
+            </div>
+            <div class="bucket-hist-right">
+              <div class="bucket-hist-stats">
+                <span>Added <strong class="in">${money(b.amount)}</strong></span>
+                <span>Spent <strong class="out">${money(st.spent)}</strong></span>
+                <span>Remaining <strong>${money(st.remaining)}</strong></span>
+              </div>
+              <div class="bucket-actions">
+                ${st.remaining > 0 ? `<button class="btn btn-outline btn-sm" data-add-exp="${b.id}">− Add expense</button>` : ""}
+                <button class="icon-btn" data-edit-bucket="${b.id}" title="Edit bucket" aria-label="Edit bucket">✎</button>
+                <button class="icon-btn danger" data-del-bucket="${b.id}" title="Delete bucket" aria-label="Delete bucket">🗑</button>
+              </div>
+            </div>
+          </div>
+          <div class="bar"><span style="width:${st.pct}%"></span></div>
+          <div class="panel-body"><ul class="tx">${rows}</ul></div>`;
+        wrap.appendChild(el);
+      });
+
+      $("empty").hidden = shown > 0;
+      if (shown === 0) {
+        if (all.length === 0) $("empty").textContent = "No transactions yet. Add money on the dashboard to begin.";
+        else if (cat || month) $("empty").textContent = "Nothing matches the current filters.";
+      }
+
+      wireActions();
+    }
+
+    function wireActions() {
+      const q = (sel) => document.querySelectorAll(sel);
+
+      q("[data-add-exp]").forEach((btn) =>
+        btn.addEventListener("click", () =>
+          TxModal.addExpense(DC.getBucket(user.email, btn.dataset.addExp), render)));
+
+      q("[data-edit-bucket]").forEach((btn) =>
+        btn.addEventListener("click", () =>
+          TxModal.editMoney(DC.getBucket(user.email, btn.dataset.editBucket), render)));
+
+      q("[data-del-bucket]").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          const b = DC.getBucket(user.email, btn.dataset.delBucket);
+          const extra = b.expenses.length ? ` and its ${b.expenses.length} expense${b.expenses.length > 1 ? "s" : ""}` : "";
+          if (confirm(`Delete the “${b.category}” bucket${extra}? This cannot be undone.`)) {
+            DC.deleteBucket(user.email, b.id);
+            render();
+          }
+        }));
+
+      q("[data-edit-exp]").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          const [bid, eid] = btn.dataset.editExp.split("|");
+          const b = DC.getBucket(user.email, bid);
+          const e = b.expenses.find((x) => x.id === eid);
+          TxModal.editExpense(b, e, render);
+        }));
+
+      q("[data-del-exp]").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          const [bid, eid] = btn.dataset.delExp.split("|");
+          const b = DC.getBucket(user.email, bid);
+          const e = b.expenses.find((x) => x.id === eid);
+          if (confirm(`Delete the “${e.category}” expense of ${money(e.amount)}? This cannot be undone.`)) {
+            DC.deleteExpense(user.email, bid, eid);
+            render();
+          }
+        }));
+    }
+
+    $("month").addEventListener("change", render);
+    $("category").addEventListener("change", render);
+    render();
+  </script>
+</body>
+</html>
