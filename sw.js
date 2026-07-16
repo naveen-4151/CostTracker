@@ -1,8 +1,9 @@
 /* DailyCost service worker — offline app shell cache.
    Bump CACHE whenever the shell changes so clients update. */
-const CACHE = "dailycost-v1";
+const CACHE = "dailycost-v2";
 
 const SHELL = [
+  "index.html",
   "login.html",
   "home.html",
   "history.html",
@@ -47,7 +48,7 @@ self.addEventListener("fetch", (event) => {
           }
           return res;
         })
-        .catch(() => cached || (req.mode === "navigate" ? caches.match("login.html") : undefined));
+        .catch(() => cached || (req.mode === "navigate" ? caches.match("index.html") : undefined));
       return cached || network;
     })
   );

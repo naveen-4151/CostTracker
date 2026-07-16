@@ -2,7 +2,7 @@
   "name": "DailyCost — Personal Money Manager",
   "short_name": "DailyCost",
   "description": "Track income, expenses and balance with a simple bucket-based ledger.",
-  "start_url": "./login.html",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",

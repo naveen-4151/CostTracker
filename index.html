@@ -1,9 +1,37 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <meta http-equiv="refresh" content="0; url=login.html">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DailyCost</title>
+  <meta name="theme-color" content="#1f3a5f" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="styles.css" />
+  <script>
+    // Entry point — send logged-in users to the dashboard, others to login.
+    (function () {
+      var session = null;
+      try { session = JSON.parse(localStorage.getItem("dc_session")); } catch (e) {}
+      location.replace(session ? "home.html" : "login.html");
+    })();
+  </script>
 </head>
 <body>
-  Redirecting...
+  <div class="auth-wrap">
+    <main class="auth-main">
+      <div class="auth-card" style="text-align:center">
+        <span class="brand">
+          <span class="brand-mark">₹</span>
+          <span class="brand-name">DailyCost<small>Money Manager</small></span>
+        </span>
+        <p class="muted" style="margin-top:20px">Loading…</p>
+        <noscript>
+          <p class="muted">JavaScript is required. <a href="login.html">Open DailyCost</a>.</p>
+        </noscript>
+      </div>
+    </main>
+  </div>
 </body>
 </html>
