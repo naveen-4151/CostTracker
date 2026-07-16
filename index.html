@@ -14,7 +14,7 @@
     (function () {
       var session = null;
       try { session = JSON.parse(localStorage.getItem("dc_session")); } catch (e) {}
-      location.replace(session ? "/home.html" : "/login.html");
+      location.replace(session ? "home.html" : "login.html");
     })();
   </script>
 </head>
