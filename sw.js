@@ -1,5 +1,11 @@
 /* DailyCost service worker — offline app shell cache.
-   Bump CACHE whenever the shell changes so clients update. */
+   Bump CACHE whenever the shell changes so clients update.
+
+   NOTE: hosts like Cloudflare Pages redirect "/x.html" -> "/x" (308).
+   A service worker may NOT hand a *redirected* response back to a page
+   navigation — Chrome fails it ("site can't be reached"). So every network
+   response here is rebuilt into a plain, non-redirected response, and the
+   network fetch always follows redirects explicitly. */
 const CACHE = "dailycost-v3";
 
 const SHELL = [
@@ -19,37 +25,53 @@ const SHELL = [
   "icons/favicon-32.png",
 ];
 
+// Rebuild a response so it is never flagged "redirected".
+async function plain(res) {
+  if (!res || !res.redirected) return res;
+  const body = await res.clone().arrayBuffer();
+  return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
+}
+
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    // Cache each item independently so one failure never aborts the install.
+    await Promise.all(SHELL.map(async (url) => {
+      try {
+        const res = await fetch(new Request(url, { redirect: "follow", cache: "no-cache" }));
+        if (res.ok) await cache.put(url, await plain(res.clone()));
+      } catch (_) { /* ignore individual failures */ }
+    }));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
 
-  // Stale-while-revalidate: serve cache instantly, refresh in the background.
-  event.respondWith(
-    caches.match(req).then((cached) => {
-      const network = fetch(req)
-        .then((res) => {
-          if (res && res.status === 200) {
-            const copy = res.clone();
-            caches.open(CACHE).then((cache) => cache.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => cached || (req.mode === "navigate" ? caches.match("index.html") : undefined));
-      return cached || network;
-    })
-  );
+  // Network-first, following redirects, then fall back to cache when offline.
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      const res = await fetch(new Request(req.url, { redirect: "follow" }));
+      if (res.ok) cache.put(req, await plain(res.clone()));
+      return await plain(res);
+    } catch (_) {
+      const cached = await cache.match(req);
+      if (cached) return cached;
+      if (req.mode === "navigate") {
+        return (await cache.match("index.html")) || (await cache.match("login.html")) || Response.error();
+      }
+      return Response.error();
+    }
+  })());
 });
