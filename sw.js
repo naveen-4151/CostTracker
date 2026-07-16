@@ -1,6 +1,6 @@
 /* DailyCost service worker — offline app shell cache.
    Bump CACHE whenever the shell changes so clients update. */
-const CACHE = "dailycost-v2";
+const CACHE = "dailycost-v3";
 
 const SHELL = [
   "index.html",
