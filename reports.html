@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reports · DailyCost</title>
+  <link rel="stylesheet" href="styles.css" />
+  <meta name="theme-color" content="#1f3a5f" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="DailyCost" />
+</head>
+<body>
+  <header id="app-header"></header>
+
+  <main class="page">
+    <div class="page-head">
+      <div>
+        <h1>Reports</h1>
+        <p class="sub" id="sub">A summary of everything in your ledger.</p>
+      </div>
+      <div class="head-actions">
+        <select id="month" class="filter-select"></select>
+        <select id="category" class="filter-select"></select>
+      </div>
+    </div>
+
+    <section class="stats">
+      <div class="stat">
+        <div class="label" id="balLabel">Available Balance</div>
+        <div class="value" id="statBalance">₹ 0</div>
+      </div>
+      <div class="stat income">
+        <div class="label">Total Income</div>
+        <div class="value" id="statIncome">₹ 0</div>
+      </div>
+      <div class="stat expense">
+        <div class="label">Total Expenses</div>
+        <div class="value" id="statExpense">₹ 0</div>
+      </div>
+    </section>
+
+    <div class="grid-2">
+      <section class="panel">
+        <div class="panel-head"><h2>Income by Source</h2></div>
+        <div class="panel-body">
+          <ul class="cat" id="incomeList"></ul>
+          <div class="empty" id="incomeEmpty">No income for this selection.</div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>Expenses by Category</h2></div>
+        <div class="panel-body">
+          <ul class="cat" id="expenseList"></ul>
+          <div class="empty" id="expenseEmpty">No expenses for this selection.</div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">© 2026 DailyCost · A well-kept ledger for everyday money.</footer>
+
+  <script src="app.js"></script>
+  <script>
+    const user = Layout.mount("reports.html");
+    const $ = (id) => document.getElementById(id);
+
+    function fillBars(listId, emptyId, rows, accent) {
+      const list = $(listId);
+      list.innerHTML = "";
+      $(emptyId).hidden = rows.length > 0;
+      rows.forEach((r) => {
+        const li = document.createElement("li");
+        li.innerHTML = `
+          <div class="cat-top"><strong></strong><span>${money(r.amount)} · ${r.pct}%</span></div>
+          <div class="bar"><span style="width:${r.pct}%;${accent ? "background:" + accent : ""}"></span></div>`;
+        li.querySelector("strong").textContent = r.category;
+        list.appendChild(li);
+      });
+    }
+
+    function render() {
+      populateMonthSelect($("month"), user.email, $("month").value);
+      populateCategorySelect($("category"), user.email, $("category").value);
+      const month = $("month").value;
+      const cat = $("category").value;
+
+      const s = DC.summary(user.email, month, cat);
+      $("statBalance").textContent = money(s.balance);
+      $("statIncome").textContent = money(s.income);
+      $("statExpense").textContent = money(s.expense);
+
+      // Balance is "lifetime" only with no filters; otherwise it's the filtered net.
+      $("balLabel").textContent = (month || cat) ? "Net (filtered)" : "Available Balance";
+      const parts = [];
+      if (month) parts.push(monthLabel(month));
+      if (cat) parts.push(`“${cat}”`);
+      $("sub").textContent = parts.length
+        ? `Showing ${parts.join(" · ")}.`
+        : "A summary of everything in your ledger.";
+
+      fillBars("incomeList", "incomeEmpty", DC.incomeByCategory(user.email, month, cat), "var(--income)");
+      fillBars("expenseList", "expenseEmpty", DC.byCategory(user.email, month, cat), "var(--expense)");
+    }
+
+    $("month").addEventListener("change", render);
+    $("category").addEventListener("change", render);
+    render();
+  </script>
+</body>
+</html>

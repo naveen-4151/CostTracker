@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard · DailyCost</title>
+  <link rel="stylesheet" href="styles.css" />
+  <meta name="theme-color" content="#1f3a5f" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="DailyCost" />
+</head>
+<body>
+  <header id="app-header"></header>
+
+  <main class="page">
+    <div class="page-head">
+      <div>
+        <h1 id="greeting">Welcome</h1>
+        <p class="sub" id="todayLine"></p>
+      </div>
+      <div class="head-actions">
+        <select id="month" class="filter-select"></select>
+        <button class="btn btn-gold" id="addMoney">+ Add money</button>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <section class="stats">
+      <div class="stat">
+        <div class="label" id="balLabel">Available Balance</div>
+        <div class="value" id="statBalance">₹ 0</div>
+        <div class="trend" id="statCount">No money added yet</div>
+      </div>
+      <div class="stat income">
+        <div class="label">Total Income</div>
+        <div class="value" id="statIncome">₹ 0</div>
+        <div class="trend">Money added</div>
+      </div>
+      <div class="stat expense">
+        <div class="label">Total Expenses</div>
+        <div class="value" id="statExpense">₹ 0</div>
+        <div class="trend">Money spent</div>
+      </div>
+    </section>
+
+    <!-- Buckets -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Money Buckets</h2>
+        <span class="muted">Each “Add money” is its own bucket</span>
+      </div>
+      <div class="panel-body">
+        <ul class="buckets" id="bucketList"></ul>
+        <div class="empty" id="bucketEmpty">No buckets yet. Use “+ Add money” to create your first one.</div>
+      </div>
+    </section>
+
+    <!-- Recent activity -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Recent Activity</h2>
+        <a href="history.html">View all →</a>
+      </div>
+      <div class="panel-body">
+        <ul class="tx" id="txList"></ul>
+        <div class="empty" id="txEmpty">No transactions yet.</div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">© 2026 DailyCost · A well-kept ledger for everyday money.</footer>
+
+  <script src="app.js"></script>
+  <script>
+    const user = Layout.mount("home.html");
+    const $ = (id) => document.getElementById(id);
+
+    function greetingWord() {
+      const h = new Date().getHours();
+      return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+    }
+
+    function render() {
+      populateMonthSelect($("month"), user.email, $("month").value);
+      const month = $("month").value;
+
+      $("greeting").textContent = `${greetingWord()}, ${user.name.split(" ")[0]}`;
+      $("todayLine").textContent = month
+        ? `Showing ${monthLabel(month)}.`
+        : new Date().toLocaleDateString("en-IN", {
+            weekday: "long", day: "numeric", month: "long", year: "numeric",
+          }) + " — here is where your money stands.";
+
+      const s = DC.summary(user.email, month);
+      $("balLabel").textContent = month ? "Net for Month" : "Available Balance";
+      $("statBalance").textContent = money(s.balance);
+      $("statIncome").textContent = money(s.income);
+      $("statExpense").textContent = money(s.expense);
+
+      // buckets shown = those created in the selected month (the "add money" event)
+      const buckets = DC.buckets(user.email).filter((b) => !month || monthKey(b.at) === month);
+      $("statCount").textContent = buckets.length
+        ? `${buckets.length} bucket${buckets.length > 1 ? "s" : ""}`
+        : (month ? "No money added this month" : "No money added yet");
+
+      // buckets
+      const list = $("bucketList");
+      list.innerHTML = "";
+      $("bucketEmpty").hidden = buckets.length > 0;
+      $("bucketEmpty").textContent = month
+        ? "No money added in this month."
+        : "No buckets yet. Use “+ Add money” to create your first one.";
+      buckets.forEach((b) => {
+        const st = DC.bucketStats(b);
+        const done = st.remaining <= 0;
+        const li = document.createElement("li");
+        li.className = "bucket" + (done ? " is-empty" : "");
+        li.innerHTML = `
+          <div class="bucket-top">
+            <div>
+              <div class="bucket-cat">${escapeHtml(b.category)}</div>
+              <div class="tx-meta">${fmtDate(b.at)}${b.note ? " · " + escapeHtml(b.note) : ""}</div>
+            </div>
+            <div class="bucket-remaining">
+              <span class="label">Remaining</span>
+              <span class="value">${money(st.remaining)}</span>
+            </div>
+          </div>
+          <div class="bar"><span style="width:${st.pct}%"></span></div>
+          <div class="bucket-meta">Spent ${money(st.spent)} of ${money(b.amount)}${
+            b.expenses.length ? " · " + b.expenses.length + " expense" + (b.expenses.length > 1 ? "s" : "") : ""}</div>
+          <div class="bucket-foot">
+            ${done
+              ? '<span class="bucket-done">✓ Fully spent</span>'
+              : `<button class="btn btn-outline bucket-btn" data-exp="${b.id}">− Add expense</button>`}
+            <div class="bucket-actions">
+              <button class="icon-btn" data-edit="${b.id}" title="Edit bucket" aria-label="Edit bucket">✎</button>
+              <button class="icon-btn danger" data-del="${b.id}" title="Delete bucket" aria-label="Delete bucket">🗑</button>
+            </div>
+          </div>`;
+        list.appendChild(li);
+      });
+
+      list.querySelectorAll("[data-exp]").forEach((btn) =>
+        btn.addEventListener("click", () => TxModal.addExpense(DC.getBucket(user.email, btn.dataset.exp), render)));
+      list.querySelectorAll("[data-edit]").forEach((btn) =>
+        btn.addEventListener("click", () => TxModal.editMoney(DC.getBucket(user.email, btn.dataset.edit), render)));
+      list.querySelectorAll("[data-del]").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          const b = DC.getBucket(user.email, btn.dataset.del);
+          const extra = b.expenses.length ? ` and its ${b.expenses.length} expense${b.expenses.length > 1 ? "s" : ""}` : "";
+          if (confirm(`Delete the “${b.category}” bucket${extra}? This cannot be undone.`)) {
+            DC.deleteBucket(user.email, b.id);
+            render();
+          }
+        }));
+
+      // recent activity (respect the month filter)
+      const acts = DC.activity(user.email).filter((a) => !month || monthKey(a.at) === month);
+      const tx = $("txList");
+      tx.innerHTML = "";
+      $("txEmpty").hidden = acts.length > 0;
+      $("txEmpty").textContent = month ? "No activity in this month." : "No transactions yet.";
+      acts.slice(0, 6).forEach((a) => {
+        const io = a.kind === "income" ? "in" : "out";
+        const li = document.createElement("li");
+        li.innerHTML = `
+          <span class="tx-badge ${io}">${a.kind === "income" ? "↑" : "↓"}</span>
+          <div class="tx-main">
+            <div class="tx-title">${escapeHtml(a.category)}</div>
+            <div class="tx-meta">${fmtDateTime(a.at)}${a.kind === "expense" ? " · from " + escapeHtml(a.bucket) : ""}${a.note ? " · " + escapeHtml(a.note) : ""}</div>
+          </div>
+          <div class="tx-amt ${io}">${signed(a.kind, a.amount)}</div>`;
+        tx.appendChild(li);
+      });
+    }
+
+    $("addMoney").addEventListener("click", () => TxModal.addMoney(render));
+    $("month").addEventListener("change", render);
+    render();
+  </script>
+</body>
+</html>

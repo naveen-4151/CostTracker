@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Categories · DailyCost</title>
+  <link rel="stylesheet" href="styles.css" />
+  <meta name="theme-color" content="#1f3a5f" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="DailyCost" />
+</head>
+<body>
+  <header id="app-header"></header>
+
+  <main class="page">
+    <div class="page-head">
+      <div>
+        <h1>Categories</h1>
+        <p class="sub">Built-in defaults plus your own custom categories.</p>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <section class="panel">
+        <div class="panel-head"><h2>Income Sources</h2></div>
+        <div class="panel-body">
+          <form class="inline-form" data-kind="income">
+            <input type="text" placeholder="New income source" maxlength="30" />
+            <button class="btn btn-gold" type="submit">Add</button>
+          </form>
+          <ul class="chips" id="incomeChips"></ul>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>Expense Categories</h2></div>
+        <div class="panel-body">
+          <form class="inline-form" data-kind="expense">
+            <input type="text" placeholder="New expense category" maxlength="30" />
+            <button class="btn btn-primary" type="submit">Add</button>
+          </form>
+          <ul class="chips" id="expenseChips"></ul>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">© 2026 DailyCost · A well-kept ledger for everyday money.</footer>
+
+  <script src="app.js"></script>
+  <script>
+    const user = Layout.mount("categories.html");
+    const $ = (id) => document.getElementById(id);
+
+    function renderKind(kind, listId) {
+      const cats = DC.categories(user.email)[kind];
+      const list = $(listId);
+      list.innerHTML = "";
+      cats.forEach((c) => {
+        const custom = DC.isCustom(user.email, kind, c);
+        const li = document.createElement("li");
+        li.className = "chip" + (custom ? " chip-custom" : "");
+        li.innerHTML = `<span></span>${
+          custom
+            ? `<button class="chip-x" title="Remove" aria-label="Remove">✕</button>`
+            : `<span class="chip-tag">default</span>`}`;
+        li.querySelector("span").textContent = c;
+        if (custom) {
+          li.querySelector(".chip-x").addEventListener("click", () => {
+            DC.removeCategory(user.email, kind, c);
+            render();
+          });
+        }
+        list.appendChild(li);
+      });
+    }
+
+    function render() {
+      renderKind("income", "incomeChips");
+      renderKind("expense", "expenseChips");
+    }
+
+    document.querySelectorAll(".inline-form").forEach((form) => {
+      form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const kind = form.dataset.kind;
+        const input = form.querySelector("input");
+        try {
+          DC.addCategory(user.email, kind, input.value);
+          input.value = "";
+          render();
+        } catch (err) {
+          alert(err.message);
+        }
+      });
+    });
+
+    render();
+  </script>
+</body>
+</html>
